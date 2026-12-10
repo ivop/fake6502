@@ -19,5 +19,5 @@ MOS 6502 Emulator in C.
 
 ## Credits
 This is a heavily bug-fixed and extended continuation of Fake6502 by Mike Chambers, Copyright © 2011-2013.
-All new code is Copyright © 2024 by Ivo van poorten.
+All new code is Copyright © 2024 by Ivo van Poorten.
 License is BSD 2-Clause.
