@@ -8,13 +8,12 @@
  * see the LICENSE file in the root project directory for the full text.
  */
 
-#include <stdio.h>
 #include <stdint.h>
 #include <stdbool.h>
 #include "fake6502.h"
 
-static void (*addrtable[256])();
-static void (*optable[256])();
+static void (*addrtable[256])(void);
+static void (*optable[256])(void);
 static uint8_t penaltyop, penaltyaddr;
 static uint64_t clockticks6502;
 
@@ -51,9 +50,9 @@ static void push16(uint16_t pushval) {
 }
 
 static void push8(uint8_t pushval) { write6502(0x0100 + SP--, pushval); }
-static uint8_t pull8() { return read6502(0x0100 + ++SP); }
+static uint8_t pull8(void) { return read6502(0x0100 + ++SP); }
 
-static uint16_t pull16() {
+static uint16_t pull16(void) {
     SP += 2;
     return read6502(0x0100 + ((SP - 1) & 0xFF)) | \
           (read6502(0x0100 + ((SP    ) & 0xFF)) << 8);
@@ -65,16 +64,16 @@ static uint16_t read6502word(uint16_t addr) {
 
 // ------------------ Addressing modes ----------------------------------------
 
-static void imp()  { }
-static void acc()  { }
-static void imm()  { ea = PC++; }
-static void zp()   { ea = read6502(PC++); }
-static void zpx()  { ea = (read6502(PC++) + X) & 0xff; }
-static void zpy()  { ea = (read6502(PC++) + Y) & 0xff; }
-static void abso() { ea = read6502word(PC); PC += 2; }
-static void rel()  { ea = PC+1; ea += (int8_t )read6502(PC++); }
+static void imp(void)  { }
+static void acc(void)  { }
+static void imm(void)  { ea = PC++; }
+static void zp(void)   { ea = read6502(PC++); }
+static void zpx(void)  { ea = (read6502(PC++) + X) & 0xff; }
+static void zpy(void)  { ea = (read6502(PC++) + Y) & 0xff; }
+static void abso(void) { ea = read6502word(PC); PC += 2; }
+static void rel(void)  { ea = PC+1; ea += (int8_t )read6502(PC++); }
 
-static void absx() {
+static void absx(void) {
     ea = read6502word(PC);
     uint16_t startpage = ea & 0xff00;
     ea += X;
@@ -82,7 +81,7 @@ static void absx() {
     PC += 2;
 }
 
-static void absy() {
+static void absy(void) {
     ea = read6502word(PC);
     uint16_t startpage = ea & 0xff00;
     ea += Y;
@@ -90,19 +89,19 @@ static void absy() {
     PC += 2;
 }
 
-static void ind() {
+static void ind(void) {
     ea = read6502word(PC);
     uint16_t ea2 = (ea & 0xff00) | ((ea + 1) & 0xff); // page wrap bug!
     ea = read6502(ea) | (read6502(ea2) << 8);
     PC += 2;
 }
 
-static void indx() {
+static void indx(void) {
     ea = ((read6502(PC++) + X) & 0xff);             // page wraparound
     ea = read6502(ea) | (read6502((ea+1) & 0xff) << 8);
 }
 
-static void indy() { // (indirect),Y
+static void indy(void) { // (indirect),Y
     ea = read6502(PC++);
     ea = read6502(ea) | (read6502((ea+1) & 0xff) << 8);  // page wrap
     uint16_t startpage = ea & 0xff00;
@@ -112,7 +111,7 @@ static void indy() { // (indirect),Y
 
 // ----------------------------------------------------------------------------
 
-static inline uint16_t getvalue() {
+static inline uint16_t getvalue(void) {
     return addrtable[opcode] == acc ? A : read6502(ea);
 }
 
@@ -122,108 +121,108 @@ static inline void putvalue(uint16_t saveval) {
 
 // ------------------ Opcodes -------------------------------------------------
 
-static void and() { penaltyop = 1; calcZN(A = A & getvalue()); }
-static void eor() { penaltyop = 1; A = A ^ getvalue(); calcZN(A); }
-static void ora() { penaltyop = 1; A |= getvalue(); calcZN(A); }
+static void and(void) { penaltyop = 1; calcZN(A = A & getvalue()); }
+static void eor(void) { penaltyop = 1; A = A ^ getvalue(); calcZN(A); }
+static void ora(void) { penaltyop = 1; A |= getvalue(); calcZN(A); }
 
 static void branch(bool condition) {
     if (condition) {
         uint16_t oldpc = PC;    // for page cross check
         PC = ea;
         if ((oldpc & 0xFF00) != (PC & 0xFF00)) clockticks6502 += 2;
-            else clockticks6502++;
+        else clockticks6502++;
     }
 }
 
-static void bcc() { branch(!C); }
-static void bcs() { branch( C); }
-static void bne() { branch(!Z); }
-static void beq() { branch( Z); }
-static void bpl() { branch(!N); }
-static void bmi() { branch( N); }
-static void bvc() { branch(!V); }
-static void bvs() { branch( V); }
+static void bcc(void) { branch(!C); }
+static void bcs(void) { branch( C); }
+static void bne(void) { branch(!Z); }
+static void beq(void) { branch( Z); }
+static void bpl(void) { branch(!N); }
+static void bmi(void) { branch( N); }
+static void bvc(void) { branch(!V); }
+static void bvs(void) { branch( V); }
 
-static void clc() { C = 0; }
-static void sec() { C = 1; }
-static void cld() { D = 0; }
-static void sed() { D = 1; }
-static void cli() { I = 0; }
-static void sei() { I = 1; }
-static void clv() { V = 0; }
+static void clc(void) { C = 0; }
+static void sec(void) { C = 1; }
+static void cld(void) { D = 0; }
+static void sed(void) { D = 1; }
+static void cli(void) { I = 0; }
+static void sei(void) { I = 1; }
+static void clv(void) { V = 0; }
 
-static void inx() { calcZN(++X); }
-static void iny() { calcZN(++Y); }
-static void dex() { calcZN(--X); }
-static void dey() { calcZN(--Y); }
+static void inx(void) { calcZN(++X); }
+static void iny(void) { calcZN(++Y); }
+static void dex(void) { calcZN(--X); }
+static void dey(void) { calcZN(--Y); }
 
-static void jmp() { PC = ea; }
-static void jsr() { push16(PC - 1); PC = ea; }
+static void jmp(void) { PC = ea; }
+static void jsr(void) { push16(PC - 1); PC = ea; }
 
-static void lda() { penaltyop = 1; A = getvalue(); calcZN(A); }
-static void ldx() { penaltyop = 1; X = getvalue(); calcZN(X); }
-static void ldy() { penaltyop = 1; Y = getvalue(); calcZN(Y); }
-static void sta() { putvalue(A); }
-static void stx() { putvalue(X); }
-static void sty() { putvalue(Y); }
+static void lda(void) { penaltyop = 1; A = getvalue(); calcZN(A); }
+static void ldx(void) { penaltyop = 1; X = getvalue(); calcZN(X); }
+static void ldy(void) { penaltyop = 1; Y = getvalue(); calcZN(Y); }
+static void sta(void) { putvalue(A); }
+static void stx(void) { putvalue(X); }
+static void sty(void) { putvalue(Y); }
 
 static inline void compare(uint8_t reg, uint8_t value) {
     calcN(reg - value);
     C = reg >= value;
     Z = reg == value;
 }
-static void cmp() { compare(A, getvalue()); penaltyop = 1; }
-static void cpx() { compare(X, getvalue()); }
-static void cpy() { compare(Y, getvalue()); }
+static void cmp(void) { compare(A, getvalue()); penaltyop = 1; }
+static void cpx(void) { compare(X, getvalue()); }
+static void cpy(void) { compare(Y, getvalue()); }
 
-static void pha() { push8(A); }
-static void php() { push8(getP() | 0x10); }
-static void pla() { A = pull8(); calcZN(A); }
-static void plp() { uint8_t P = pull8(); setP(P); }
+static void pha(void) { push8(A); }
+static void php(void) { push8(getP() | 0x10); }
+static void pla(void) { A = pull8(); calcZN(A); }
+static void plp(void) { uint8_t P = pull8(); setP(P); }
 
-static void rti() { uint8_t P = pull8(); setP(P); PC = pull16(); }
-static void rts() { PC = pull16() + 1; }
+static void rti(void) { uint8_t P = pull8(); setP(P); PC = pull16(); }
+static void rts(void) { PC = pull16() + 1; }
 
-static void tax() { X = A; calcZN(X); }
-static void tay() { Y = A; calcZN(Y); }
-static void tsx() { X = SP; calcZN(X); }
-static void txa() { A = X; calcZN(A); }
-static void txs() { SP = X; }
-static void tya() { A = Y; calcZN(A); }
+static void tax(void) { X = A; calcZN(X); }
+static void tay(void) { Y = A; calcZN(Y); }
+static void tsx(void) { X = SP; calcZN(X); }
+static void txa(void) { A = X; calcZN(A); }
+static void txs(void) { SP = X; }
+static void tya(void) { A = Y; calcZN(A); }
 
-static void bit() {
+static void bit(void) {
     uint16_t value = getvalue();
     calcZ(A & value);
     N = value & 0x80;
     V = value & 0x40;
 }
 
-static void brk() {
+static void brk(void) {
     push16(++PC);                 // address before next instruction
     php();
     I = 1;
     PC = read6502word(0xfffe);
 }
 
-static void dec() {
+static void dec(void) {
     uint16_t result = getvalue() - 1;
     calcZN(result);
     putvalue(result);
 }
 
-static void inc() {
+static void inc(void) {
     uint16_t result = getvalue() + 1;
     calcZN(result);
     putvalue(result);
 }
 
-static void asl() {
+static void asl(void) {
     uint16_t result = getvalue() << 1;
     calcCZN(result);
     putvalue(result);
 }
 
-static void lsr() {
+static void lsr(void) {
     uint16_t value = getvalue();
     uint16_t result = value >> 1;
     C = value & 1;
@@ -231,13 +230,13 @@ static void lsr() {
     putvalue(result);
 }
 
-static void rol() {
+static void rol(void) {
     uint16_t result = (getvalue() << 1) | C;
     calcCZN(result);
     putvalue(result);
 }
 
-static void ror() {
+static void ror(void) {
     uint16_t value = getvalue();
     uint16_t result = (value >> 1) | (C << 7);
     C = value & 1;
@@ -245,7 +244,7 @@ static void ror() {
     putvalue(result);
 }
 
-static void nop() {
+static void nop(void) {
     switch (opcode) {
         case 0x1C:
         case 0x3C:
@@ -258,7 +257,7 @@ static void nop() {
     }
 }
 
-static void adc() {
+static void adc(void) {
     penaltyop = 1;
     uint16_t value = getvalue();
     uint16_t result = A + value + C;
@@ -282,7 +281,7 @@ static void adc() {
     A = result;
 }
 
-static void sbc() {
+static void sbc(void) {
     bool cC = C;
     penaltyop = 1;
     uint16_t value = getvalue() ^ 0xff;
@@ -305,21 +304,21 @@ static void sbc() {
 
 // ------------------ Stable undocumented opcodes -----------------------------
 
-static void SLO() { asl(); ora(); }
-static void RLA() { rol(); and(); penaltyop = 0; }
-static void SRE() { lsr(); eor(); penaltyop = 0; }
-static void RRA() { ror(); adc(); penaltyop = 0; if (D) clockticks6502--; }
-static void SAX() { putvalue(A & X); }
-static void LAX() { penaltyop = 1; lda(); ldx(); }
-static void DCP() { dec(); cmp(); penaltyop = 0; }
-static void ISC() { inc(); sbc(); penaltyop = 0; if (D) clockticks6502--; }
-static void ANC() { and(); C = A & 0x80; }
-static void ALR() { and(); C = A & 1; A >>= 1; calcZN(A); }
-static void LAS() { penaltyop = 1; calcZN(SP = A = X = getvalue() & SP); }
-static void JAM() { nop(); }
+static void SLO(void) { asl(); ora(); }
+static void RLA(void) { rol(); and(); penaltyop = 0; }
+static void SRE(void) { lsr(); eor(); penaltyop = 0; }
+static void RRA(void) { ror(); adc(); penaltyop = 0; if (D) clockticks6502--; }
+static void SAX(void) { putvalue(A & X); }
+static void LAX(void) { penaltyop = 1; lda(); ldx(); }
+static void DCP(void) { dec(); cmp(); penaltyop = 0; }
+static void ISC(void) { inc(); sbc(); penaltyop = 0; if (D) clockticks6502--; }
+static void ANC(void) { and(); C = A & 0x80; }
+static void ALR(void) { and(); C = A & 1; A >>= 1; calcZN(A); }
+static void LAS(void) { penaltyop = 1; calcZN(SP = A = X = getvalue() & SP); }
+static void JAM(void) { nop(); }
 
 
-static void ARR() {
+static void ARR(void) {
     and();
 
     uint8_t inA = A;
@@ -344,7 +343,7 @@ static void ARR() {
     }
 }
 
-static void SBX() {
+static void SBX(void) {
     uint8_t value = getvalue();
     X &= A;
     compare(X, value);
@@ -353,30 +352,30 @@ static void SBX() {
 
 // ------------------ Unstable undocumented opcodes ---------------------------
 
-static void SHA() { putvalue(A & X & ((ea >> 8) + 1)); }
-static void SHX() {
+static void SHA(void) { putvalue(A & X & ((ea >> 8) + 1)); }
+static void SHX(void) {
     uint8_t value = X & (((ea - Y) >> 8) + 1);
     if (((ea - Y) & 0xff) + Y > 0xff)
         ea = (ea & 0xff) | value << 8;
     putvalue(value);
 }
-static void SHY() {
+static void SHY(void) {
     uint8_t value = Y & (((ea-X) >> 8) + 1);
     if (((ea - X) & 0xff) + X > 0xff)
         ea = (ea & 0xff) | value << 8;
     putvalue(value);
 }
-static void TAS() { SP = A & X; putvalue(SP & ((ea >> 8) + 1));
+static void TAS(void) { SP = A & X; putvalue(SP & ((ea >> 8) + 1));
 }
 
 // ------------------ Magic constants undocumented opcodes --------------------
 
-static void ANE() { A = (A | 0xef) & X & getvalue(); calcZN(A); }
-static void LXA() { A = X = ( A | 0xee) & getvalue(); calcZN(A); }
+static void ANE(void) { A = (A | 0xef) & X & getvalue(); calcZN(A); }
+static void LXA(void) { A = X = ( A | 0xee) & getvalue(); calcZN(A); }
 
 // ----------------------------------------------------------------------------
 
-static void (*addrtable[256])() = {
+static void (*addrtable[256])(void) = {
 // 0    1   2    3   4   5   6   7   8    9   A    B    C    D    E    F
   imp,indx,imp,indx, zp, zp, zp, zp,imp, imm,acc, imm,abso,abso,abso,abso, // 0
   rel,indy,imp,indy,zpx,zpx,zpx,zpx,imp,absy,imp,absy,absx,absx,absx,absx, // 1
@@ -396,7 +395,7 @@ static void (*addrtable[256])() = {
   rel,indy,imp,indy,zpx,zpx,zpx,zpx,imp,absy,imp,absy,absx,absx,absx,absx  // F
 };
 
-static void (*optable[256])() = {
+static void (*optable[256])(void) = {
 //   0   1   2   3   4   5   6   7   8   9   A   B   C   D   E   F
     brk,ora,JAM,SLO,nop,ora,asl,SLO,php,ora,asl,ANC,nop,ora,asl,SLO, // 0
     bpl,ora,JAM,SLO,nop,ora,asl,SLO,clc,ora,nop,SLO,nop,ora,asl,SLO, // 1
@@ -436,7 +435,7 @@ static const uint32_t ticktable[256] = {
     2, 5, 2, 8, 4, 4, 6, 6, 2, 4, 2, 7, 4, 4, 7, 7  // F
 };
 
-int nmi6502() {
+int nmi6502(void) {
     push16(PC);
     push8(getP());
     I = 1;
@@ -444,14 +443,14 @@ int nmi6502() {
     return 7;
 }
 
-int reset6502() {
+int reset6502(void) {
     PC = read6502word(0xfffc);
     A = X = Y = C = Z = I = D = V = N = 0;
     SP = 0xFD;
     return 7;
 }
 
-int irq6502() {
+int irq6502(void) {
     push16(PC);
     push8(getP());
     I = 1;
@@ -459,7 +458,7 @@ int irq6502() {
     return 7;
 }
 
-int step6502() {
+int step6502(void) {
     opcode = read6502(PC++);
 
     penaltyop = 0;
